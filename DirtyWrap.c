@@ -196,7 +196,13 @@ int main(int argc, char **argv) {
         /* best-effort, just like the Python version */
     }
 
-    if (setsockopt(sock_fd, SOL_TCP, TCP_ULP, "tls", strlen("tls")) < 0) die("setsockopt TCP_ULP");
+    if (setsockopt(sock_fd, SOL_TCP, TCP_ULP, "tls", strlen("tls")) < 0) {
+        if (errno == ENOENT)
+            fprintf(stderr, "[!] 'tls' ULP is not registered: tls.ko is not loaded "
+                            "(or CONFIG_TLS=n / kernel < 4.13).\n"
+                            "    Check ON THE HOST: lsmod | grep tls ; modprobe tls\n");
+        die("setsockopt TCP_ULP");
+    }
     if (setsockopt(sock_fd, SOL_TLS, TLS_TX, tls_crypto_info, sizeof(tls_crypto_info)) < 0)
         die("setsockopt TLS_TX");
 
