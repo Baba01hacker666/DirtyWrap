@@ -47,6 +47,31 @@ Architectures: x86_64 uses `setuid(105)/execve(59)` and
 `socket(198)/connect(203)/dup3(24)`. Both stubs were assembled and the embedded
 bytes verified byte-for-byte.
 
+## AppArmor mode / automatic profile probing
+
+If `tls.ko` is not loaded, both binaries try to autoload it using the original
+trick: create a user+net namespace and add a `bond` interface, which pulls in
+`tls` through bonding's module dependency. On Ubuntu, unprivileged userns
+creation is denied to most AppArmor profiles, so the code:
+
+1. prints the current profile from `/proc/self/attr/current`;
+2. tries profiles named in `DIRTYWRAP_AA_PROFILE` (comma-separated);
+3. tries `aa-exec -p rpm ...` (the profile used by the original PoC);
+4. tries plain `unshare -Urn ...`;
+5. unless `DIRTYWRAP_AA_AUTO=0`, sweeps up to 32 profiles listed in
+   `/sys/kernel/security/apparmor/profiles`, stopping as soon as `/sys/module/tls`
+   or `/proc/modules` shows `tls` loaded.
+
+This only helps get `tls.ko` loaded — it does not bypass confinement for the
+corruption itself, and it cannot help inside a default container where
+`unshare` is blocked by seccomp and no `aa-exec` is installed. Run it on the
+host side when you control AppArmor policies.
+
+```
+DIRTYWRAP_AA_PROFILE=rpm,snapd,lxd ./DirtyWrap /bin/su
+DIRTYWRAP_AA_AUTO=0 ./DirtyWrap /bin/su
+```
+
 ## Does it work with setuid binaries other than `su`?
 
 Yes. Any of these work as the overwritten target:
